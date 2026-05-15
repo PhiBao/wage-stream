@@ -2,7 +2,7 @@
 
 > Stream wages to your global workforce in real-time using USDC on Arc. Powered by Circle.
 
-**Live Demo**: [Deploy on Vercel](https://vercel.com/new) · [ArcScan](https://testnet.arcscan.app/address/0x65e04fab8abeae2920cd4287cf420470b54af22f)
+**Live contract**: [ArcScan](https://testnet.arcscan.app/address/0x65e04fab8abeae2920cd4287cf420470b54af22f)
 
 **Hackathon**: Ignyte Stablecoin Commerce Stack Challenge  
 **Tracks**: Track 1 — Cross-Border Payments & Remittances · Track 2 — SME Trade Finance  
