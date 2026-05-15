@@ -1,0 +1,11 @@
+{
+  "framework": "nextjs",
+  "buildCommand": "pnpm --filter frontend build",
+  "installCommand": "pnpm install",
+  "outputDirectory": "packages/frontend/.next",
+  "env": {
+    "NEXT_PUBLIC_ARC_RPC_URL": "https://rpc.testnet.arc.network",
+    "NEXT_PUBLIC_PAYROLL_STREAM_ADDRESS": "0x65e04fab8abeae2920cd4287cf420470b54af22f",
+    "NEXT_PUBLIC_USDC_ADDRESS": "0x3600000000000000000000000000000000000000"
+  }
+}
