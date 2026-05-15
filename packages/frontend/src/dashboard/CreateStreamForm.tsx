@@ -12,6 +12,8 @@ import { parseUSDC, shortenAddress } from "@/lib/utils";
 import { waitForReceipt, getExplorerUrl } from "@/lib/tx-utils";
 import { aedToUsdc, usdcToAed, formatAed } from "@/lib/fx";
 import { CORRIDORS, getCorridor, aedToLocal, formatLocal, calcTraditionalFee, calcSavings } from "@/lib/corridors";
+import { useFxRates } from "@/hooks/useFxRates";
+import { FALLBACK_RATES } from "@/lib/fx-rates";
 import { RemittanceComparison as RemittanceComparisonComponent } from "@/components/RemittanceComparison";
 
 const PERIOD_PRESETS = [
@@ -40,6 +42,8 @@ function saveRecentWorker(address: string, label: string) {
 
 export default function CreateStreamForm() {
   const { address, isOnRightChain, sendTransaction } = useWallet();
+  const { rates } = useFxRates();
+  const liveRates = rates ?? FALLBACK_RATES;
   const [workerAddress, setWorkerAddress] = useState("");
   const [workerLabel, setWorkerLabel] = useState("");
   const [amount, setAmount] = useState("");
@@ -64,7 +68,7 @@ export default function CreateStreamForm() {
 
   const corridor = getCorridor(corridorId);
   const aedAmount = currencyMode === "aed" ? Number(amount) : usdcToAed(Number(amount));
-  const localAmount = aedToLocal(aedAmount, corridor);
+  const localAmount = aedToLocal(aedAmount, corridor, liveRates);
 
   const quickAmounts = [500, 1000, 2000, 5000];
 
@@ -232,7 +236,7 @@ export default function CreateStreamForm() {
                   className="px-2 py-1 text-xs rounded bg-card border border-border text-muted hover:text-foreground transition-colors"
                 >
                   {currencyMode === "aed" ? `${qa} AED` : `$${qa}`}
-                  <span className="text-muted ml-1">→ {formatLocal(qa, corridor)}</span>
+                  <span className="text-muted ml-1">→ {formatLocal(aedToLocal(qa, corridor, liveRates), corridor)}</span>
                 </button>
               ))}
             </div>
@@ -243,7 +247,7 @@ export default function CreateStreamForm() {
               <div className="flex items-center justify-between">
                 <span className="text-muted">Worker receives:</span>
                 <span className="font-mono font-medium">
-                  {currencyMode === "aed" ? formatLocal(aedAmount, corridor) : formatLocal(usdcToAed(Number(amount)), corridor)}
+                  {currencyMode === "aed" ? formatLocal(aedToLocal(aedAmount, corridor, liveRates), corridor) : formatLocal(aedToLocal(usdcToAed(Number(amount)), corridor, liveRates), corridor)}
                 </span>
               </div>
             </div>
@@ -296,7 +300,7 @@ export default function CreateStreamForm() {
 
         {/* Fee Comparison */}
         {aedAmount > 0 && (
-          <RemittanceComparisonComponent aedAmount={aedAmount} corridor={corridor} />
+          <RemittanceComparisonComponent aedAmount={aedAmount} corridor={corridor} rates={liveRates} />
         )}
 
         {validationError && phase === "idle" && (<p className="text-xs text-danger">{validationError}</p>)}

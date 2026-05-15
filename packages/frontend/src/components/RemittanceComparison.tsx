@@ -1,24 +1,26 @@
 "use client";
 
-import { useState } from "react";
-import { CORRIDORS, type Corridor, calcTraditionalFee, calcSavings, formatLocal } from "@/lib/corridors";
+import { CORRIDORS, type Corridor, calcTraditionalFee, calcSavings, formatLocal, aedToLocal } from "@/lib/corridors";
+import { type FxRates, FALLBACK_RATES, getRateFromAed } from "@/lib/fx-rates";
 import { Card, CardContent } from "@/components/ui/card";
 
 interface RemittanceComparisonProps {
   aedAmount: number;
   corridor: Corridor;
+  rates?: FxRates;
 }
 
-export function RemittanceComparison({ aedAmount, corridor }: RemittanceComparisonProps) {
+export function RemittanceComparison({ aedAmount, corridor, rates }: RemittanceComparisonProps) {
   if (!aedAmount || aedAmount <= 0) return null;
+  const liveRates = rates ?? FALLBACK_RATES;
 
   const traditionalFee = calcTraditionalFee(aedAmount, corridor);
   const wageStreamFee = 0.006;
   const savings = calcSavings(aedAmount, corridor);
   const traditionalReceive = aedAmount - traditionalFee;
   const wageStreamReceive = aedAmount - wageStreamFee;
-  const localTraditional = traditionalReceive * corridor.rateFromAed;
-  const localWageStream = wageStreamReceive * corridor.rateFromAed;
+  const localTraditional = aedToLocal(traditionalReceive, corridor, liveRates);
+  const localWageStream = aedToLocal(wageStreamReceive, corridor, liveRates);
 
   return (
     <Card>

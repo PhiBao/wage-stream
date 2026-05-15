@@ -1,5 +1,11 @@
 import Link from "next/link";
 import { CORRIDORS } from "@/lib/corridors";
+import { FALLBACK_RATES, getRateFromAed } from "@/lib/fx-rates";
+
+function formatCorridorRate(currency: string, symbol: string): string {
+  const rate = getRateFromAed(currency, FALLBACK_RATES);
+  return `${symbol}${(1000 * rate).toLocaleString("en-US", { maximumFractionDigits: 0 })} · 1,000 AED`;
+}
 
 export default function Home() {
   return (
@@ -31,7 +37,7 @@ export default function Home() {
               <div className="text-left">
                 <p className="text-sm font-medium text-foreground">{c.name}</p>
                 <p className="text-xs text-muted">
-                  {c.symbol}{c.typicalLocal.toLocaleString()} · ${c.typicalAmount} AED
+                  {formatCorridorRate(c.currency, c.symbol)}
                 </p>
               </div>
             </div>
