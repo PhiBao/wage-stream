@@ -54,15 +54,14 @@ export default function CreateStreamForm() {
   const [txHash, setTxHash] = useState<string | null>(null);
   const [showRecent, setShowRecent] = useState(false);
 
-  const { data: allowance, refetch: refetchAllowance } = useUSDCAllowance(address ?? undefined);
   const { data: balanceData } = useUSDCBalance(address ?? undefined);
   const { refetch: refetchStreams } = useEmployerStreams(address ?? undefined);
   const { refetch: refetchBalance } = useUSDCBalance(address ?? undefined);
+  const { refetch: refetchAllowance } = useUSDCAllowance(address ?? undefined);
 
   const recentWorkers = getRecentWorkers();
 
   const usdcBalance = balanceData !== undefined ? Number(balanceData) / 1e6 : null;
-  const isApproved = allowance !== undefined && allowance > 0n;
   const daysNum = Number(durationDays);
   const usdcAmount = amount ? Number(amount) : 0;
   const ratePerSec = usdcAmount > 0 && daysNum > 0 ? usdcAmount / (daysNum * 86400) : 0;
@@ -92,14 +91,12 @@ export default function CreateStreamForm() {
     const usdcBig = parseUSDC(usdcAmount.toFixed(6));
 
     try {
-      if (!isApproved || allowance! < usdcBig) {
-        setPhase("approve");
-        const approveData = encodeFunctionData({ abi: USDC_ABI, functionName: "approve", args: [PAYROLL_STREAM_ADDRESS, usdcBig] });
-        const hash = await sendTransaction({ to: USDC_ADDRESS, data: approveData });
-        setTxHash(hash);
-        await waitForReceipt(hash);
-        refetchAllowance();
-      }
+      setPhase("approve");
+      const approveData = encodeFunctionData({ abi: USDC_ABI, functionName: "approve", args: [PAYROLL_STREAM_ADDRESS, usdcBig] });
+      const approveHash = await sendTransaction({ to: USDC_ADDRESS, data: approveData });
+      setTxHash(approveHash);
+      await waitForReceipt(approveHash);
+      refetchAllowance();
 
       setPhase("create");
       const streamData = encodeFunctionData({
@@ -120,7 +117,7 @@ export default function CreateStreamForm() {
       const msg = err?.message || String(err);
       if (msg.includes("User rejected") || msg.includes("user rejected") || err?.code === 4001) setError("Transaction rejected.");
       else if (msg.includes("timeout") || msg.includes("not confirmed")) setError("Transaction timed out. Check ArcScan.");
-      else if (msg.includes("reverted")) setError("Transaction reverted. Check USDC balance and allowance.");
+      else if (msg.includes("reverted")) setError("Transaction reverted. Check USDC balance.");
       else if (msg.includes("insufficient funds")) setError("Insufficient USDC balance. Fund from faucet.circle.com");
       else setError(msg);
       setPhase("idle");
@@ -317,7 +314,7 @@ export default function CreateStreamForm() {
         {validationError && phase === "idle" && (<p className="text-xs text-danger">{validationError}</p>)}
 
         <Button className="w-full" size="lg" onClick={handleCreate} disabled={!address || !!validationError || phase !== "idle"} loading={phase !== "idle" && phase !== "done"}>
-          {phase === "idle" && (isApproved ? "Create Stream" : "Approve USDC & Create")}
+          {phase === "idle" && "Approve & Create Stream"}
           {phase === "approve" && "Approving USDC..."}
           {phase === "create" && "Creating Stream..."}
           {phase === "done" && "Stream Created!"}

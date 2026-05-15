@@ -73,11 +73,10 @@ export function BulkPayroll() {
   const [txHashes, setTxHashes] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const { data: allowance, refetch: refetchAllowance } = useUSDCAllowance(address ?? undefined);
+  const { refetch: refetchAllowance } = useUSDCAllowance(address ?? undefined);
   const { refetch: refetchStreams } = useEmployerStreams(address ?? undefined);
   const { refetch: refetchBalance } = useUSDCBalance(address ?? undefined);
 
-  const isApproved = allowance !== undefined && allowance > 0n;
   const corridor = getCorridor(corridorId);
 
   const totalUsdc = entries.reduce((sum, e) => sum + Number(e.amount), 0);
@@ -127,14 +126,12 @@ export function BulkPayroll() {
         return sum + parseUSDC(Number(e.amount).toFixed(6));
       }, 0n);
 
-      if (!isApproved || allowance! < totalAmount) {
-        setProgress({ current: 0, total: validEntries.length + 1 });
-        const approveData = encodeFunctionData({ abi: USDC_ABI, functionName: "approve", args: [PAYROLL_STREAM_ADDRESS, totalAmount] });
-        const hash = await sendTransaction({ to: USDC_ADDRESS, data: approveData });
-        setTxHashes((prev) => [...prev, hash]);
-        await waitForReceipt(hash);
-        refetchAllowance();
-      }
+      setProgress({ current: 0, total: validEntries.length + 1 });
+      const approveData = encodeFunctionData({ abi: USDC_ABI, functionName: "approve", args: [PAYROLL_STREAM_ADDRESS, totalAmount] });
+      const approveHash = await sendTransaction({ to: USDC_ADDRESS, data: approveData });
+      setTxHashes((prev) => [...prev, approveHash]);
+      await waitForReceipt(approveHash);
+      refetchAllowance();
 
       for (let i = 0; i < validEntries.length; i++) {
         const entry = validEntries[i];
@@ -164,12 +161,12 @@ export function BulkPayroll() {
       const msg = err?.message || String(err);
       if (msg.includes("User rejected") || msg.includes("user rejected")) setError("Transaction rejected.");
       else if (msg.includes("insufficient funds")) setError("Insufficient USDC balance.");
-      else if (msg.includes("reverted")) setError("Transaction reverted. Check amounts.");
+      else if (msg.includes("reverted")) setError("Transaction reverted. Check amounts and USDC balance.");
       else setError(msg);
     }
 
     setProcessing(false);
-  }, [address, entries, defaultDuration, isApproved, allowance, sendTransaction, refetchAllowance, refetchStreams, refetchBalance]);
+  }, [address, entries, defaultDuration, sendTransaction, refetchAllowance, refetchStreams, refetchBalance]);
 
   return (
     <Card>
