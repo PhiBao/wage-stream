@@ -10,8 +10,10 @@ import { useUSDCAllowance, useEmployerStreams, useUSDCBalance } from "@/hooks/us
 import { USDC_ADDRESS, USDC_ABI, PAYROLL_STREAM_ADDRESS, PAYROLL_STREAM_ABI } from "@/lib/config";
 import { parseUSDC } from "@/lib/utils";
 import { waitForReceipt, getExplorerUrl } from "@/lib/tx-utils";
-import { aedToUsdc } from "@/lib/fx";
+import { usdcToAed, formatAed } from "@/lib/fx";
 import { CORRIDORS, getCorridor, aedToLocal, formatLocal } from "@/lib/corridors";
+import { useFxRates } from "@/hooks/useFxRates";
+import { FALLBACK_RATES } from "@/lib/fx-rates";
 import { RemittanceComparison as RemittanceComparisonComponent } from "@/components/RemittanceComparison";
 
 const PERIOD_PRESETS = [
@@ -59,10 +61,12 @@ function parseCSV(text: string): PayrollEntry[] {
 
 export function BulkPayroll() {
   const { address, sendTransaction } = useWallet();
+  const { rates } = useFxRates();
+  const liveRates = rates ?? FALLBACK_RATES;
   const [csvText, setCsvText] = useState(SAMPLE_CSV);
   const [entries, setEntries] = useState<PayrollEntry[]>([]);
-  const [currencyMode, setCurrencyMode] = useState<"usdc" | "aed">("usdc");
   const [defaultDuration, setDefaultDuration] = useState("30");
+  const [corridorId, setCorridorId] = useState("IN");
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [error, setError] = useState<string | null>(null);
@@ -74,11 +78,10 @@ export function BulkPayroll() {
   const { refetch: refetchBalance } = useUSDCBalance(address ?? undefined);
 
   const isApproved = allowance !== undefined && allowance > 0n;
+  const corridor = getCorridor(corridorId);
 
-  const totalUsdc = entries.reduce((sum, e) => {
-    const amt = currencyMode === "aed" ? aedToUsdc(Number(e.amount)) : Number(e.amount);
-    return sum + amt;
-  }, 0);
+  const totalUsdc = entries.reduce((sum, e) => sum + Number(e.amount), 0);
+  const totalAed = usdcToAed(totalUsdc);
 
   const handleParse = useCallback(() => {
     const parsed = parseCSV(csvText);
@@ -121,8 +124,7 @@ export function BulkPayroll() {
 
     try {
       const totalAmount = validEntries.reduce((sum, e) => {
-        const amt = currencyMode === "aed" ? aedToUsdc(Number(e.amount)).toFixed(6) : e.amount;
-        return sum + parseUSDC(amt);
+        return sum + parseUSDC(Number(e.amount).toFixed(6));
       }, 0n);
 
       if (!isApproved || allowance! < totalAmount) {
@@ -138,8 +140,7 @@ export function BulkPayroll() {
         const entry = validEntries[i];
         setProgress({ current: i + 1, total: validEntries.length });
 
-        const usdcAmt = currencyMode === "aed" ? aedToUsdc(Number(entry.amount)).toFixed(6) : entry.amount;
-        const usdcBig = parseUSDC(usdcAmt);
+        const usdcBig = parseUSDC(Number(entry.amount).toFixed(6));
         const duration = Number(entry.durationDays) > 0 ? Number(entry.durationDays) : Number(defaultDuration);
 
         if (duration <= 0) throw new Error(`Invalid duration for ${entry.workerAddress}`);
@@ -168,7 +169,7 @@ export function BulkPayroll() {
     }
 
     setProcessing(false);
-  }, [address, entries, currencyMode, defaultDuration, isApproved, allowance, sendTransaction, refetchAllowance, refetchStreams, refetchBalance]);
+  }, [address, entries, defaultDuration, isApproved, allowance, sendTransaction, refetchAllowance, refetchStreams, refetchBalance]);
 
   return (
     <Card>
@@ -186,8 +187,24 @@ export function BulkPayroll() {
           </div>
         )}
 
+        {/* Corridor Selector — display only */}
         <div className="space-y-2">
-          <label className="text-sm text-muted">CSV Data</label>
+          <label className="text-sm text-muted">Remittance Corridor</label>
+          <div className="flex flex-wrap gap-2">
+            {CORRIDORS.map((c) => (
+              <button key={c.id} type="button" onClick={() => setCorridorId(c.id)}
+                className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
+                  corridorId === c.id ? "bg-primary/10 border-primary text-primary" : "bg-card border-border text-muted hover:text-foreground"
+                }`}
+              >
+                {c.flag} {c.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-sm text-muted">CSV Data (amounts in USDC)</label>
           <textarea
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
@@ -207,14 +224,11 @@ export function BulkPayroll() {
             />
           </div>
           <p className="text-xs text-muted">
-            Format: <code className="bg-card px-1 rounded">address,amount,duration</code> — duration optional, defaults to {defaultDuration} days
+            Format: <code className="bg-card px-1 rounded">address,amount,duration</code> — amounts in USDC, duration optional, defaults to {defaultDuration} days
           </p>
         </div>
 
         <div className="flex items-center gap-4">
-          <button type="button" onClick={() => setCurrencyMode(currencyMode === "usdc" ? "aed" : "usdc")} className="text-xs text-muted hover:text-foreground transition-colors px-2 py-1 rounded bg-card border border-border">
-            Currency: {currencyMode === "usdc" ? "USDC" : "AED"}
-          </button>
           <div className="flex items-center gap-2">
             <label className="text-xs text-muted">Default duration:</label>
             <Input
@@ -235,7 +249,7 @@ export function BulkPayroll() {
               <span className="text-sm font-medium">{entries.length} workers</span>
               <span className="text-sm font-mono">
                 Total: ${totalUsdc.toLocaleString()} USDC
-                <span className="text-muted ml-1">(≈ {(totalUsdc * 3.6725).toLocaleString("en-AE", { maximumFractionDigits: 0 })} AED)</span>
+                <span className="text-muted ml-1">(≈ {formatAed(totalAed)})</span>
               </span>
             </div>
 
@@ -243,12 +257,13 @@ export function BulkPayroll() {
               {entries.map((entry, i) => {
                 const valid = isAddress(entry.workerAddress);
                 const dur = Number(entry.durationDays) > 0 ? entry.durationDays : defaultDuration;
+                const localVal = formatLocal(aedToLocal(usdcToAed(Number(entry.amount)), corridor, liveRates), corridor);
                 return (
                   <div key={i} className={`flex items-center justify-between text-xs py-1 border-b border-border last:border-0 ${!valid ? "text-danger" : ""}`}>
                     <span className="font-mono">{entry.workerAddress.slice(0, 10)}...{entry.workerAddress.slice(-6)}{!valid && " (invalid)"}</span>
                     <span className="font-mono">
-                      {currencyMode === "aed" ? `${entry.amount} AED` : `$${entry.amount} USDC`}
-                      <span className="text-muted ml-1">· {dur}d</span>
+                      ${entry.amount} USDC
+                      <span className="text-muted ml-1">→ {localVal} · {dur}d</span>
                     </span>
                   </div>
                 );

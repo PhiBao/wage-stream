@@ -20,6 +20,18 @@ interface StreamCardProps {
   txHash?: string | null;
 }
 
+function formatPeriod(seconds: bigint): string {
+  const s = Number(seconds);
+  if (s >= 2592000) return `${Math.round(s / 2592000)} month${Math.round(s / 2592000) > 1 ? "s" : ""}`;
+  if (s >= 604800) return `${Math.round(s / 604800)} week${Math.round(s / 604800) > 1 ? "s" : ""}`;
+  if (s >= 86400) return `${Math.round(s / 86400)} day${Math.round(s / 86400) > 1 ? "s" : ""}`;
+  return `${s}s`;
+}
+
+function formatTotal(usdc: bigint): string {
+  return (Number(usdc) / 1e6).toFixed(2);
+}
+
 export function StreamCard({ streamId, role, onCancel, onWithdraw, withdrawAvailable, withdrawing, error, txHash }: StreamCardProps) {
   const { data: stream } = useStream(streamId);
 
@@ -30,8 +42,11 @@ export function StreamCard({ streamId, role, onCancel, onWithdraw, withdrawAvail
   const active = stream[8] as boolean;
   const totalDeposit = stream[3] as bigint;
   const amountPerSecond = stream[6] as bigint;
+  const startTime = stream[4] as bigint;
+  const endTime = stream[5] as bigint;
+  const duration = endTime - startTime;
   const usdcPerSec = Number(amountPerSecond) / 1_000_000;
-  const aedPerSec = usdcPerSec * 3.6725;
+  const totalUsdc = Number(totalDeposit) / 1_000_000;
 
   return (
     <Card className="p-5">
@@ -50,11 +65,14 @@ export function StreamCard({ streamId, role, onCancel, onWithdraw, withdrawAvail
           </p>
         </div>
         <div className="text-right">
-          <p className="text-xs text-muted font-mono">
-            ${usdcPerSec.toFixed(6)} USDC/s
+          <p className="text-sm font-mono font-medium text-foreground">
+            ${formatTotal(totalDeposit)} USDC
           </p>
-          <p className="text-xs text-muted font-mono">
-            {aedPerSec.toFixed(6)} AED/s
+          <p className="text-xs text-muted">
+            over {formatPeriod(duration)}
+          </p>
+          <p className="text-xs text-muted font-mono mt-0.5">
+            ${usdcPerSec.toFixed(6)} USDC/s
           </p>
         </div>
       </div>

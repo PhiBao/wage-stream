@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { type Address, encodeFunctionData } from "viem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,8 +10,8 @@ import { useUSDCAllowance, useEmployerStreams, useUSDCBalance } from "@/hooks/us
 import { USDC_ADDRESS, USDC_ABI, PAYROLL_STREAM_ADDRESS, PAYROLL_STREAM_ABI } from "@/lib/config";
 import { parseUSDC, shortenAddress } from "@/lib/utils";
 import { waitForReceipt, getExplorerUrl } from "@/lib/tx-utils";
-import { aedToUsdc, usdcToAed, formatAed } from "@/lib/fx";
-import { CORRIDORS, getCorridor, aedToLocal, formatLocal, calcTraditionalFee, calcSavings } from "@/lib/corridors";
+import { usdcToAed, formatAed } from "@/lib/fx";
+import { CORRIDORS, getCorridor, aedToLocal, formatLocal } from "@/lib/corridors";
 import { useFxRates } from "@/hooks/useFxRates";
 import { FALLBACK_RATES } from "@/lib/fx-rates";
 import { RemittanceComparison as RemittanceComparisonComponent } from "@/components/RemittanceComparison";
@@ -48,7 +48,6 @@ export default function CreateStreamForm() {
   const [workerLabel, setWorkerLabel] = useState("");
   const [amount, setAmount] = useState("");
   const [durationDays, setDurationDays] = useState("30");
-  const [currencyMode, setCurrencyMode] = useState<"usdc" | "aed">("aed");
   const [corridorId, setCorridorId] = useState("IN");
   const [phase, setPhase] = useState<"idle" | "approve" | "create" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -64,26 +63,25 @@ export default function CreateStreamForm() {
 
   const usdcBalance = balanceData !== undefined ? Number(balanceData) / 1e6 : null;
   const isApproved = allowance !== undefined && allowance > 0n;
-  const amountBig = amount ? parseUSDC(amount) : 0n;
   const daysNum = Number(durationDays);
-  const ratePerSec = amount && durationDays && daysNum > 0 ? Number(amount) / (daysNum * 86400) : 0;
+  const usdcAmount = amount ? Number(amount) : 0;
+  const ratePerSec = usdcAmount > 0 && daysNum > 0 ? usdcAmount / (daysNum * 86400) : 0;
 
   const corridor = getCorridor(corridorId);
-  const aedAmount = currencyMode === "aed" ? Number(amount) : usdcToAed(Number(amount));
-  const requiredUsdc = currencyMode === "aed" ? Number(aedToUsdc(Number(amount)).toFixed(6)) : Number(amount);
+  const aedAmount = usdcToAed(usdcAmount);
   const localAmount = aedToLocal(aedAmount, corridor, liveRates);
 
-  const quickAmounts = [500, 1000, 2000, 5000];
+  const quickAmounts = [100, 500, 1000, 2000];
 
   const validationError =
     !address ? "Create a wallet first" :
     !isOnRightChain ? "Switch to Arc Testnet (chain 5042002)" :
     !workerAddress.startsWith("0x") || workerAddress.length !== 42 ? "Invalid worker address" :
-    !amount || Number(amount) <= 0 ? "Amount must be > 0" :
+    !amount || usdcAmount <= 0 ? "Amount must be > 0" :
     !durationDays || daysNum <= 0 ? "Duration must be > 0 days" :
     daysNum > 3650 ? "Max 3650 days" :
     ratePerSec < 0.000001 ? `Rate too low (${ratePerSec.toFixed(8)} USDC/s)` :
-    usdcBalance !== null && requiredUsdc > usdcBalance ? `Insufficient balance: need ${requiredUsdc.toFixed(2)} USDC, have ${usdcBalance.toFixed(2)} USDC` :
+    usdcBalance !== null && usdcAmount > usdcBalance ? `Insufficient balance: need ${usdcAmount.toFixed(2)} USDC, have ${usdcBalance.toFixed(2)} USDC` :
     null;
 
   async function handleCreate() {
@@ -91,8 +89,7 @@ export default function CreateStreamForm() {
     setError(null);
     setTxHash(null);
 
-    const usdcAmount = currencyMode === "aed" ? aedToUsdc(Number(amount)).toFixed(6) : amount;
-    const usdcBig = parseUSDC(usdcAmount);
+    const usdcBig = parseUSDC(usdcAmount.toFixed(6));
 
     try {
       if (!isApproved || allowance! < usdcBig) {
@@ -155,7 +152,7 @@ export default function CreateStreamForm() {
           </div>
         )}
 
-        {/* Corridor Selector */}
+        {/* Corridor Selector — display only */}
         <div className="space-y-2">
           <label className="text-sm text-muted">Remittance Corridor</label>
           <div className="flex flex-wrap gap-2">
@@ -211,64 +208,59 @@ export default function CreateStreamForm() {
           )}
         </div>
 
-        {/* Amount */}
+        {/* Amount — always USDC */}
         <div className="space-y-1.5">
-          <label className="text-sm text-muted">
-            Monthly Salary ({currencyMode === "aed" ? "AED" : "USDC"})
-          </label>
+          <label className="text-sm text-muted">Monthly Salary (USDC)</label>
           <div className="relative">
             <Input
               type="number"
-              placeholder={currencyMode === "aed" ? "5000" : "1361"}
+              placeholder="1000"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               disabled={phase !== "idle"}
               min="0.01"
               step="0.01"
             />
-            <button type="button" onClick={() => setCurrencyMode(currencyMode === "usdc" ? "aed" : "usdc")}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted hover:text-foreground transition-colors px-1.5 py-0.5 rounded bg-card border border-border"
-            >
-              {currencyMode === "usdc" ? "AED" : "USDC"}
-            </button>
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted font-medium pointer-events-none">
+              USDC
+            </span>
           </div>
 
-          {amount && Number(amount) > 0 && (
+          {usdcAmount > 0 && (
             <div className="flex flex-wrap gap-2 mt-2">
               {quickAmounts.map((qa) => (
-                <button key={qa} type="button" onClick={() => setAmount(currencyMode === "aed" ? qa.toString() : aedToUsdc(qa).toFixed(2))}
+                <button key={qa} type="button" onClick={() => setAmount(qa.toString())}
                   className="px-2 py-1 text-xs rounded bg-card border border-border text-muted hover:text-foreground transition-colors"
                 >
-                  {currencyMode === "aed" ? `${qa} AED` : `$${qa}`}
-                  <span className="text-muted ml-1">→ {formatLocal(aedToLocal(qa, corridor, liveRates), corridor)}</span>
+                  ${qa}
+                  <span className="text-muted ml-1">→ {formatLocal(aedToLocal(usdcToAed(qa), corridor, liveRates), corridor)}</span>
                 </button>
               ))}
             </div>
           )}
 
-          {amount && Number(amount) > 0 && (
+          {usdcAmount > 0 && (
             <div className="p-2 rounded-lg bg-card border border-border text-sm space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-muted">Required:</span>
-                <span className="font-mono font-medium">
-                  {requiredUsdc.toFixed(2)} USDC
-                  <span className="text-muted ml-1">({formatAed(aedAmount)})</span>
-                </span>
+                <span className="text-muted">Monthly salary:</span>
+                <span className="font-mono font-medium">${usdcAmount.toFixed(2)} USDC</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted">In AED:</span>
+                <span className="font-mono text-muted">{formatAed(aedAmount)}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted">Worker receives ({corridor.currency}):</span>
+                <span className="font-mono font-medium">{formatLocal(localAmount, corridor)}</span>
               </div>
               {usdcBalance !== null && (
                 <div className="flex items-center justify-between">
                   <span className="text-muted">Your balance:</span>
-                  <span className={`font-mono font-medium ${requiredUsdc > usdcBalance ? "text-danger" : "text-success"}`}>
+                  <span className={`font-mono font-medium ${usdcAmount > usdcBalance ? "text-danger" : "text-success"}`}>
                     {usdcBalance.toFixed(2)} USDC
                   </span>
                 </div>
               )}
-              <div className="flex items-center justify-between">
-                <span className="text-muted">Worker receives:</span>
-                <span className="font-mono font-medium">
-                  {currencyMode === "aed" ? formatLocal(aedToLocal(aedAmount, corridor, liveRates), corridor) : formatLocal(aedToLocal(usdcToAed(Number(amount)), corridor, liveRates), corridor)}
-                </span>
-              </div>
             </div>
           )}
         </div>
@@ -299,14 +291,14 @@ export default function CreateStreamForm() {
             <div className="space-y-1.5">
               <label className="text-xs text-muted">Per Day</label>
               <div className="px-3 py-2 rounded-lg bg-card border border-border text-sm font-mono">
-                {amount && daysNum > 0 ? `${(Number(amount) / daysNum).toFixed(2)} ${currencyMode === "aed" ? "AED" : "USDC"}` : "—"}
+                {usdcAmount > 0 && daysNum > 0 ? `$${(usdcAmount / daysNum).toFixed(2)} USDC` : "—"}
               </div>
             </div>
           </div>
         </div>
 
         {/* Rate */}
-        {amount && durationDays && Number(amount) > 0 && daysNum > 0 && (
+        {usdcAmount > 0 && daysNum > 0 && (
           <div className="p-3 rounded-lg bg-card border border-border text-sm space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-muted">Streaming rate</span>
