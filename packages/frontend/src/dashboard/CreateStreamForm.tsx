@@ -56,11 +56,13 @@ export default function CreateStreamForm() {
   const [showRecent, setShowRecent] = useState(false);
 
   const { data: allowance, refetch: refetchAllowance } = useUSDCAllowance(address ?? undefined);
+  const { data: balanceData } = useUSDCBalance(address ?? undefined);
   const { refetch: refetchStreams } = useEmployerStreams(address ?? undefined);
   const { refetch: refetchBalance } = useUSDCBalance(address ?? undefined);
 
   const recentWorkers = getRecentWorkers();
 
+  const usdcBalance = balanceData !== undefined ? Number(balanceData) / 1e6 : null;
   const isApproved = allowance !== undefined && allowance > 0n;
   const amountBig = amount ? parseUSDC(amount) : 0n;
   const daysNum = Number(durationDays);
@@ -68,6 +70,7 @@ export default function CreateStreamForm() {
 
   const corridor = getCorridor(corridorId);
   const aedAmount = currencyMode === "aed" ? Number(amount) : usdcToAed(Number(amount));
+  const requiredUsdc = currencyMode === "aed" ? Number(aedToUsdc(Number(amount)).toFixed(6)) : Number(amount);
   const localAmount = aedToLocal(aedAmount, corridor, liveRates);
 
   const quickAmounts = [500, 1000, 2000, 5000];
@@ -80,6 +83,7 @@ export default function CreateStreamForm() {
     !durationDays || daysNum <= 0 ? "Duration must be > 0 days" :
     daysNum > 3650 ? "Max 3650 days" :
     ratePerSec < 0.000001 ? `Rate too low (${ratePerSec.toFixed(8)} USDC/s)` :
+    usdcBalance !== null && requiredUsdc > usdcBalance ? `Insufficient balance: need ${requiredUsdc.toFixed(2)} USDC, have ${usdcBalance.toFixed(2)} USDC` :
     null;
 
   async function handleCreate() {
@@ -243,7 +247,22 @@ export default function CreateStreamForm() {
           )}
 
           {amount && Number(amount) > 0 && (
-            <div className="p-2 rounded-lg bg-card border border-border text-sm">
+            <div className="p-2 rounded-lg bg-card border border-border text-sm space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-muted">Required:</span>
+                <span className="font-mono font-medium">
+                  {requiredUsdc.toFixed(2)} USDC
+                  <span className="text-muted ml-1">({formatAed(aedAmount)})</span>
+                </span>
+              </div>
+              {usdcBalance !== null && (
+                <div className="flex items-center justify-between">
+                  <span className="text-muted">Your balance:</span>
+                  <span className={`font-mono font-medium ${requiredUsdc > usdcBalance ? "text-danger" : "text-success"}`}>
+                    {usdcBalance.toFixed(2)} USDC
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-muted">Worker receives:</span>
                 <span className="font-mono font-medium">
